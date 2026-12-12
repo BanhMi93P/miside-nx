@@ -1,0 +1,37 @@
+# Copyrighted MiSide APK & extracted game binaries/assets (NEVER commit)
+*.apk
+*.xapk
+*.apks
+*.so
+*.nro
+*.nacp
+*.elf
+*.map
+*.lst
+assets/
+miside_nx/
+lib/
+
+# Build outputs, caches, backups & logs
+temp/
+build/
+backup/
+logs/
+*.o
+*.d
+*.a
+*.log
+*.zip
+temp/icon.jpg
+
+# Private release branding / splash module (not published in source repo)
+startup.png
+tools/encode_startup.ps1
+source/nx_boot_stage.h
+source/nx_boot_stage.c
+
+# Local notes & OS metadata
+port android.txt
+.DS_Store
+Thumbs.db
+desktop.ini
