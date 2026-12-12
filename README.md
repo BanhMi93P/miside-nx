@@ -20,11 +20,11 @@ To play on your Nintendo Switch, you **must supply your own legally obtained And
 
 ### Supported APK Version
 - **Game:** *MiSide* (unofficial Android port)
-- **Verified Compatible Version:** **`1.3`**
+- **Verified Compatible Version:** **`1.3` (from APKVision)**
 - **CPU Architecture:** **`arm64-v8a`** (64-bit ARMv8)
 - **Package Format:** `.apk` (or extracted from `.apks` / `.xapk` if it contains `lib/arm64-v8a/` and `assets/`)
 
-> Versions other than `1.3` or 32-bit `armeabi-v7a` builds have different `libunity.so` / `libil2cpp.so` offsets and are **not supported**.
+> Versions other than `1.3` (APKVision) or 32-bit `armeabi-v7a` builds have different `libunity.so` / `libil2cpp.so` offsets and are **not supported**.
 
 ### Files to Extract from the APK
 Open the `.apk` with any archive tool (7-Zip, WinRAR, `unzip`, etc.) and extract the following **two groups**:
