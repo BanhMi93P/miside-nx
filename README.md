@@ -1,3 +1,7 @@
+<p align="center">
+  <a href="https://ko-fi.com/banhmi93p"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Support me on Ko-fi"></a>
+</p>
+
 # MiSide — Nintendo Switch Port (`miside_nx`)
 
 > Compatibility loader / wrapper for running **MiSide** (from the **Android `arm64-v8a`** Unity `6000.6.4f1` Vulkan build via Mesa NVK) on **Nintendo Switch** (Atmosphère CFW).
