@@ -1275,13 +1275,43 @@ static size_t    oc_peak_live_pages; // high-water mark of committed physical pa
 #define OC_SRC_NONE     0xFFFFFFFFu
 #define OC_GIANT_THRESH ((size_t)512 * 1024 * 1024)
 #define OC_GIANT_CLAMP  ((size_t) 64 * 1024 * 1024)
-#define OC_CLAMP_MAX   16
+#define OC_CLAMP_MAX   32
 typedef struct {
   uint8_t *base;
   size_t   actual_len;
   size_t   req_len;
 } OcClampedSpan;
 static OcClampedSpan oc_clamped[OC_CLAMP_MAX];
+
+#define OC_TRIM_MAX    32
+typedef struct {
+  uint8_t *tail_addr;
+  size_t   tail_len;
+} OcPendingTrim;
+static OcPendingTrim oc_trims[OC_TRIM_MAX];
+
+static void oc_trim_add_locked(uint8_t *tail_addr, size_t tail_len) {
+  for (int i = 0; i < OC_TRIM_MAX; i++) {
+    if (!oc_trims[i].tail_addr) {
+      oc_trims[i].tail_addr = tail_addr;
+      oc_trims[i].tail_len  = tail_len;
+      return;
+    }
+  }
+  debugPrintf("[oc] WARNING: oc_trims table full\n");
+}
+
+static int oc_trim_consume_locked(const void *addr, size_t len) {
+  const uint8_t *p = (const uint8_t *)addr;
+  for (int i = 0; i < OC_TRIM_MAX; i++) {
+    if (oc_trims[i].tail_addr == p && oc_trims[i].tail_len == len) {
+      oc_trims[i].tail_addr = NULL;
+      oc_trims[i].tail_len  = 0;
+      return 1;
+    }
+  }
+  return 0;
+}
 
 // Track giant anonymous PROT_NONE reservations whose virtual span was clamped
 // to OC_GIANT_CLAMP so tail munmap() and out-of-range mprotect() stay bounded.
@@ -1399,7 +1429,7 @@ static void *oc_alloc_locked(size_t len, size_t *got) {
   if (!oc_pages) return NULL;
   size_t need = (len + MMAP_PAGE - 1) / MMAP_PAGE; if (!need) need = 1;
   const size_t step = MMAP_BIG_ALIGN / MMAP_PAGE;
-  size_t kept = need > step ? need - step : need;
+  size_t kept = (need > step) ? (need - (step - 1)) : need;
   for (size_t i = 0; i + need <= oc_pages; i += step) {        // pass 1: full over-map fits
     size_t run = 0; while (run < need && !oc_used[i + run]) run++;
     if (run == need) {
@@ -1409,15 +1439,24 @@ static void *oc_alloc_locked(size_t len, size_t *got) {
       *got = need * MMAP_PAGE; return oc_base + i * MMAP_PAGE;
     }
   }
-  for (size_t i = 0; i < oc_pages; i += step) {                // pass 2: tail slot
-    if (i + need <= oc_pages) continue;
-    size_t avail = oc_pages - i; if (avail < kept) continue;
-    size_t run = 0; while (run < avail && !oc_used[i + run]) run++;
-    if (run == avail) {
-      if (oc_range_occupied(i, avail)) continue;  // a thread stack landed here -> skip
-      for (size_t k = 0; k < avail; k++) oc_used[i + k] = 1;
-      oc_used_pages += avail;
-      *got = avail * MMAP_PAGE; return oc_base + i * MMAP_PAGE;
+  if (need > step) {                                           // pass 2: any aligned slot for kept slice
+    for (size_t i = 0; i + kept <= oc_pages; i += step) {
+      size_t run = 0; while (run < kept && !oc_used[i + run]) run++;
+      if (run == kept) {
+        if (oc_range_occupied(i, kept)) continue;
+        for (size_t k = 0; k < kept; k++) oc_used[i + k] = 1;
+        oc_used_pages += kept;
+        *got = kept * MMAP_PAGE;
+        oc_trim_add_locked(oc_base + (i + kept) * MMAP_PAGE, (need - kept) * MMAP_PAGE);
+        static int pass2_logs = 0;
+        if (pass2_logs < 8) {
+          pass2_logs++;
+          debugPrintf("[oc] pass2 kept %zu MB @ %p (tail %zu MB deferred-trim)\n",
+                      (*got) >> 20, oc_base + i * MMAP_PAGE,
+                      ((need - kept) * MMAP_PAGE) >> 20);
+        }
+        return oc_base + i * MMAP_PAGE;
+      }
     }
   }
   return NULL;
@@ -1926,6 +1965,10 @@ void *mmap_fake(void *addr, size_t length, int prot, int flags, int fd, long off
 int munmap_fake(void *addr, size_t length) {
   if (mmap_fallback_free(addr)) return 0;   // newlib fallback allocation
   mutexLock(&g_mmap_lock);
+  if (oc_trim_consume_locked(addr, length)) {
+    mutexUnlock(&g_mmap_lock);
+    return 0;
+  }
   OcClampedSpan *cs = oc_clamped_find_owned_locked(addr);
   if (cs) {
     uint8_t *p = (uint8_t *)addr;

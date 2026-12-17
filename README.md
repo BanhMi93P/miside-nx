@@ -7,9 +7,9 @@
 > Compatibility loader / wrapper for running **MiSide** (from the **Android `arm64-v8a`** Unity `6000.6.4f1` Vulkan build via Mesa NVK) on **Nintendo Switch** (Atmosphère CFW).
 >
 > - **Author / Maintainer:** [Bánh Mì (BanhMi93P)](https://github.com/BanhMi93P)
-> - **Release Version:** `1.0`
-> - **Download:** [GitHub Releases (`miside_nx-v1.0.zip` / `miside_nx.nro`)](https://github.com/BanhMi93P/miside-nx/releases)
-> - **Current Status:** `v1.0` — Boots directly into gameplay (`SceneMenu` & `Scene 1 - RealRoom`), FMOD audio enabled, dual-stick Joy-Con / Pro Controller & 10-point touchscreen support, `540p` (`960×540`) Handheld / `720p` (`1280×720`) Docked rendering, runtime SMAA (Low), and automatic safe clocks (`CPU 1224 MHz / Handheld GPU 460.8 MHz / Stock RAM`).
+> - **Release Version:** `1.0.1`
+> - **Download:** [GitHub Releases (`miside_nx-v1.0.1.zip` / `miside_nx.nro`)](https://github.com/BanhMi93P/miside-nx/releases)
+> - **Current Status:** `v1.0.1` — Boots directly into gameplay (`SceneMenu`, `Scene 1 - RealRoom`, `Scene 4..6+`), FMOD audio enabled, dual-stick Joy-Con / Pro Controller & 10-point touchscreen support, `540p` (`960×540`) Handheld / `720p` (`1280×720`) Docked rendering, runtime SMAA (Low), automatic safe clocks (`CPU 1224 MHz / Handheld GPU 460.8 MHz / Stock RAM`), and startup/OOM stability fixes.
 
 ---
 
@@ -51,7 +51,7 @@ Open the `.apk` with any archive tool (7-Zip, WinRAR, `unzip`, etc.) and extract
 
 ## 2. Nintendo Switch SD Card Directory Structure
 
-Download `miside_nx-v1.0.zip` (extract directly to `sdmc:/`) or `miside_nx.nro` from [Releases](https://github.com/BanhMi93P/miside-nx/releases), then place the extracted APK files so your SD card looks like this:
+Download `miside_nx-v1.0.1.zip` (extract directly to `sdmc:/`) or `miside_nx.nro` from [Releases](https://github.com/BanhMi93P/miside-nx/releases), then place the extracted APK files so your SD card looks like this:
 
 ```text
 sdmc:/
@@ -130,7 +130,7 @@ $env:TEMP = "$PWD\temp"
 `tools\build.ps1` automatically:
 1. Converts `icon.png` → `temp/icon.jpg`.
 2. Compiles all C sources in `source/` using `make -j4`.
-3. Patches UTF-8 NACP metadata (`MiSide` / `Bánh Mì` / `1.0`) and packages `miside_nx\miside_nx.nro`.
+3. Patches UTF-8 NACP metadata (`MiSide` / `Bánh Mì` / `1.0.1`) and packages `miside_nx\miside_nx.nro`.
 
 ---
 

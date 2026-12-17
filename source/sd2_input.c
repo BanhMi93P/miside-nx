@@ -202,17 +202,22 @@ static void pump_pad_inject(void *env, void *thiz, fn_inject inject, int64_t now
     { HidNpadButton_Right,  22  }, /* KEYCODE_DPAD_RIGHT */
   };
   static int logged_key;
+  static int64_t key_down_ms[16];
 
   for (size_t i = 0; i < sizeof(keymap) / sizeof(keymap[0]); i++) {
     if (changed & keymap[i].bit) {
       int down = (buttons & keymap[i].bit) != 0;
+      if (down)
+        key_down_ms[i] = now_ms;
+      else if (key_down_ms[i] == 0)
+        key_down_ms[i] = now_ms;
       if (!logged_key) {
         logged_key = 1;
         debugPrintf("[input] first key injected keycode=%d down=%d\n", keymap[i].keycode, down);
       }
       void *ev = jni_make_key_event(down ? 0 : 1, keymap[i].keycode,
                                     ASOURCE_GAMEPAD | ASOURCE_KEYBOARD,
-                                    CP_DEVICE_PAD, now_ms, now_ms);
+                                    CP_DEVICE_PAD, key_down_ms[i], now_ms);
       inject(env, thiz, ev, 0 /* displayId = 0 */);
     }
   }
@@ -272,6 +277,11 @@ void cp_pump_input(void *env, void *thiz, fn_inject inject) {
   uint64_t buttons = padGetButtons(&pad);
   HidAnalogStickState l = padGetStickPos(&pad, 0);
   HidAnalogStickState r = padGetStickPos(&pad, 1);
+  if (appletGetFocusState() != AppletFocusState_InFocus) {
+    buttons = 0;
+    l.x = 0; l.y = 0;
+    r.x = 0; r.y = 0;
+  }
 
   /* Hand the pad to the UnityEngine.Input hooks, which is what Rewired reads.
    * Sticks normalise to -1..1 from libnx's +/-32767 range. */

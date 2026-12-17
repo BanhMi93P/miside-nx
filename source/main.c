@@ -171,7 +171,7 @@ static void *oc_find_stack_window(size_t want, size_t *out_size) {
   svcGetInfo(&ssize, InfoType_StackRegionSize,    CUR_PROCESS_HANDLE, 0);
   if (!sbase || !ssize) return NULL;
 
-  const u64 stack_headroom = (u64)64 * 1024 * 1024;
+  const u64 stack_headroom = (u64)128 * 1024 * 1024;
   if (ssize <= stack_headroom + MMAP_ARENA_ALIGN) return NULL;
   u64 win_start = (sbase + stack_headroom + (MMAP_ARENA_ALIGN - 1)) & ~(MMAP_ARENA_ALIGN - 1);
   u64 win_end   = (sbase + ssize) & ~(MMAP_ARENA_ALIGN - 1);
@@ -224,7 +224,7 @@ static void *oc_find_stack_window(size_t want, size_t *out_size) {
   }
   virtmemUnlock();
 
-  debugPrintf("[oc] reserved %d unmapped span(s) totaling %u MB inside %u MB window @ %p (64 MB stack headroom kept)\n",
+  debugPrintf("[oc] reserved %d unmapped span(s) totaling %u MB inside %u MB window @ %p (128 MB stack headroom kept)\n",
               res_cnt, (unsigned)(reserved_bytes >> 20), (unsigned)(avail >> 20), (void *)win_start);
   if (reserved_bytes < ((u64)256 * 1024 * 1024)) return NULL;
   *out_size = (size_t)avail;
@@ -301,13 +301,9 @@ void __libnx_initheap(void) {
     size_t usable    = size - so_zone - big_align;
     size_t arena_cap = ((usable * 30) / 100) & ~(big_align - 1);
     if (arena_sz > arena_cap) arena_sz = arena_cap;
-    /* Leave GFX_RESERVE_MB unclaimed so the shrink below hands it back to the
-     * system for switch-mesa rather than to newlib. */
-    {
-      size_t gfx = (size_t)GFX_RESERVE_MB * MB;
-      size_t body = size - so_zone - arena_sz - big_align;
-      fake_heap_size = (body > gfx + newlib_floor) ? body - gfx : body;
-    }
+    /* Avoid double-subtracting GFX_RESERVE_MB: the !envHasHeapOverride() path
+     * above already held GFX_RESERVE_MB back before svcSetHeapSize(). */
+    fake_heap_size = size - so_zone - arena_sz - big_align;
   } else {
     fake_heap_size = (size > so_zone) ? size - so_zone : size / 2;
     arena_sz = 0;
@@ -477,6 +473,8 @@ int main(int argc, char *argv[]) {
    * just a second place for the two to disagree. The Switch system language is
    * the default and the in-game selector overrides it. */
 
+  nx_clocks_init();
+
   /* FastLoad clocks (CPU 1020 -> 1785 MHz) for the whole load path: module
    * relocation, 467+22 ctors, il2cpp metadata parsing and Unity's first-scene
    * asset decompression are all CPU-bound, and the hardware timing showed
@@ -489,7 +487,6 @@ int main(int argc, char *argv[]) {
 
   check_syscalls();
   debugPrintf("[boot] syscalls ok\n");
-  nx_clocks_init();
   {
     extern char *fake_heap_start, *fake_heap_end;
     debugPrintf("[boot] mem: newlib=%u MB, mmap arena=%u MB @ %p\n",

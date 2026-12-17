@@ -978,12 +978,16 @@ static float motion_dispatch_float(const FakeMotionEvent *ev, const FakeID *id, 
 
 static juint key_dispatch_int(const FakeKeyEvent *ke, const FakeID *id) {
   const char *n = id->name;
-  if (!strcmp(n, "getAction"))    return (juint)ke->action;
-  if (!strcmp(n, "getKeyCode"))   return (juint)ke->keycode;
-  if (!strcmp(n, "getSource"))    return (juint)ke->source;
-  if (!strcmp(n, "getDeviceId"))  return (juint)ke->device_id;
-  if (!strcmp(n, "getEventTime")) return (juint)ke->event_ms;
-  if (!strcmp(n, "getDownTime"))  return (juint)ke->down_ms;
+  if (!strcmp(n, "getAction"))      return (juint)ke->action;
+  if (!strcmp(n, "getKeyCode"))     return (juint)ke->keycode;
+  if (!strcmp(n, "getSource"))      return (juint)ke->source;
+  if (!strcmp(n, "getDeviceId"))    return (juint)ke->device_id;
+  if (!strcmp(n, "getEventTime"))   return (juint)ke->event_ms;
+  if (!strcmp(n, "getDownTime"))    return (juint)ke->down_ms;
+  if (!strcmp(n, "getRepeatCount")) return 0;
+  if (!strcmp(n, "getFlags"))       return 0;
+  if (!strcmp(n, "getScanCode"))    return 0;
+  if (!strcmp(n, "isCanceled"))     return 0;
   return 0;
 }
 

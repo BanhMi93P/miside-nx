@@ -1,7 +1,7 @@
 # Project Status — MiSide Nintendo Switch Port (`miside_nx`)
 
-> Cập nhật lần cuối: `2026-12-13`
-> Trạng thái tổng quan: **v1.0 RELEASE READY (Test #17)! Đã tự động ép xung an toàn `1224 CPU / 460.8 GPU / RAM stock` qua `clkrst`, giữ độ phân giải Handheld `540p` (`960×540`, Docked `1280×720` để tối ưu GPU-bound), bật khử răng cưa SMAA (Low) qua IL2CPP reflection, và hoàn thiện `.gitignore` + `README.md` phát hành GitHub sạch bản quyền.**
+> Cập nhật lần cuối: `2026-12-17`
+> Trạng thái tổng quan: **v1.0.1 / Test #18 READY! Đã tìm & vá 2 lỗi lớn từ report người dùng trong `miside_nx\logs\`: (1) đen màn hình lúc mở do cạn `StackRegion` khi tạo worker thread (`stack_headroom` 64→128 MB, worker stack 2 MB→512 KB + retry 256 KB); (2) crash OOM khi chuyển cảnh (`pass 2` cho mọi slot 256MB-aligned + bảo vệ tail-trim, thu hồi 192 MB trừ trùng ở `__libnx_initheap`, `MMAP_ARENA_RESERVE` 192→64 MB, `OC_POOL_BYTES` 896→960 MB, `GPUA_BYTES` 640→832 MB), đồng thời sửa chụp xung gốc `nx_clocks_init()` trước FastLoad và chuẩn hóa `KeyEvent`/`focus-release`.**
 
 ---
 
@@ -13,7 +13,7 @@
 | **Phase 1** | Dựng khung dự án `miside_nx`, convert `icon.png` → `temp/icon.jpg`, cấu hình `Makefile` (`MiSide` / `Bánh Mì` / `1.0`) + Mesa NVK + Hệ thống Log/Crash Dumper | **DONE** | Đã build `miside_nx.nro` (`23.28 MB`), verify UTF-8 NACP & JPEG icon |
 | **Phase 2** | Reverse `libunity.so` (`6000.6.4f1`) & `libil2cpp.so`: tìm RVA/fingerprint engine patches, 23-site 64MB region patch, Boehm GC hooks, bảng `RegisterNatives` (5-arg `initJni`), kiểm kê toàn bộ UND symbols | **DONE** | Đã kiểm chứng tĩnh 100%: 9/9 engine RVAs, 23/23 region sites, 8/8 GC guards, 0 symbol thiếu |
 | **Phase 3** | Xây dựng Vulkan Bridge (`vk_bridge.c`) + JNI stubs MiSide + `tools/stage_sd.ps1` → **First Boot lên Logo / Menu trên hardware** | **DONE (Test #12!)** | **Đã vượt qua `SceneLoading`, lưu `prefs.kv`, vào tới 3D Title Menu (`SceneMenu`) với đầy đủ chữ Cyrillic, FMOD audio sạch (`dry=0`) và nhận Gamepad A!** |
-| **Phase 4** | Gameplay & Ổn định: Audio (FMOD/OpenSL), Save game local, Memory/RAM tuning (tránh OOM 3.2 GB), sửa lỗi đồ họa/shader NVK, chạy vào `Scene 1 - RealRoom` trở đi | **IN PROGRESS (Test #17 ready)** | Test #15 đạt `16.5–18.6 FPS` (`720p` xung gốc). Test #17 ép xung mặc định **`1224 CPU / 460.8 GPU / stock RAM`**, đặt render **`960×540`** Handheld (`1280×720` Docked) và bật **SMAA (Low)** an toàn ở mọi scene |
+| **Phase 4** | Gameplay & Ổn định: Audio (FMOD/OpenSL), Save game local, Memory/RAM tuning (tránh OOM 3.2 GB), sửa lỗi đồ họa/shader NVK, chạy qua `Scene 4`/`5`/`6` | **IN PROGRESS (v1.0.1 / Test #18 ready)** | Đã vá lỗi đen màn hình lúc khởi động (`StackRegion` + `pthread_create_fake`) và 4/4 crash OOM sau `Scene 6 - BasementFirst` (`oc_alloc_locked` pass 2 + `__libnx_initheap` + `OC_POOL` 960 MB + `GPUA` 832 MB), sẵn sàng test xác nhận |
 | **Phase 5** | Điều khiển Switch chuẩn FPS (Dual-Stick Joy-Con / Pro Controller, nút tương tác, camera mượt, touch phụ) + Video `.mp4` (FFmpeg / `AMediaCodec` bridge) + Dock/Handheld + HOME/Sleep | **IN PROGRESS (Test #17 ready)** | Đã bật `SOURCE_CLASS_JOYSTICK` + 8 trục `InputDevice$MotionRange` (trái di chuyển, phải xoay camera, tự ẩn HUD ảo), thêm màn hình khởi động mã hóa `4s` nhúng `.nro` và trả xung an toàn khi sleep/thoát |
 | **Phase 6** | QA dài hạn, tinh chỉnh FPS/nhiệt/RAM, hoàn thiện bản v1.0 & tài liệu GitHub | **IN PROGRESS** | Đã tạo `.gitignore` sạch bản quyền & `README.md` hướng dẫn chi tiết cho người dùng; sẵn sàng QA Test #17 trên Switch thật |
 
@@ -90,6 +90,12 @@
    - Giữ `CP_FORCE_SCREEN_W/H` (`source/config.h`) ở **`960×540`** (`1280×720` Docked) cho kịch bản GPU-bound và build thành công `miside_nx\miside_nx.nro` (`NRO0/ASET/JPEG/MiSide/Bánh Mì/1.0`, `.init_array` hợp lệ).
    - Tạo `.gitignore` (loại trừ hoàn toàn APK/`.so`/`.nro`/`assets/` bản quyền) và `README.md` (hướng dẫn `MiSide 1.3 arm64-v8a`, các file giải nén, cấu trúc `sdmc:/switch/miside_nx/`, điều khiển Joy-Con/Pro Controller & cảm ứng).
 
+22. **Bản vá lỗi từ báo cáo người dùng `v1.0` → `v1.0.1` (Test #18)**:
+   - Sửa lỗi **đen màn hình ngẫu nhiên khi khởi động** (`stall.log` Phiên 4 treo ở `PlatformThread::Create`): nâng `stack_headroom` `64→128 MB` (`source/main.c`), hạ floor worker stack `2 MB→512 KB` và thêm retry `256 KB` (`source/imports.c`).
+   - Sửa lỗi **crash thường xuyên (OOM)** (`miside_crash.log` 4/4 dump, `game.log` / `game-prev.log` OOM, `miside_nx.log` `OC window alloc FAILED for 127 MB`): nâng cấp `oc_alloc_locked()` pass 2 + `oc_trim_consume_locked()` (`source/libc_shim.c`), bỏ trừ trùng `GFX_RESERVE_MB` (`source/main.c`), chỉnh `MMAP_ARENA_RESERVE` `192→64 MB` & `OC_POOL_BYTES` `896→960 MB` (`source/config.h`), và tăng `GPUA_BYTES` `640→832 MB` (`source/sd2_gpuarena.c`).
+   - Sửa thứ tự gọi `nx_clocks_init()` trước `cpu_boost(1)` (`source/main.c`) để chụp đúng xung gốc thật của máy trước FastLoad.
+   - Siết chuẩn `KeyEvent` (`key_down_ms[]`, `getRepeatCount/Flags/ScanCode/isCanceled`) và reset phím/stick khi mất focus (`source/sd2_input.c`, `source/jni_fake.c`), build lại [miside_nx.nro](file:///g:/!Project/!port/misede/miside_nx/miside_nx.nro) (`23.87 MB`, NRO0/ASET/`MiSide`/`Bánh Mì`/`1.0`).
+
 ---
 
 ## Rủi ro & Câu hỏi mở cần lưu ý cho bước tiếp theo
@@ -100,12 +106,12 @@
 
 ---
 
-## Bước tiếp theo (Next Step — Test #17 trên Switch thật)
-1. Copy đè file `miside_nx.nro` vào `sdmc:/switch/miside_nx/miside_nx.nro`.
-2. Mở game (không cần bật OC ngoài — có thể quan sát Tesla/Status Monitor để đối chiếu):
-   - Xác nhận xung tự đặt **CPU `1224 MHz` / GPU `460.8 MHz` / RAM mặc định**.
-   - Vào `Scene 1 - RealRoom` kiểm tra chất lượng hình ảnh **`540p` (`960×540`) + khử răng cưa SMAA**, FPS thực tế, 2 cần analog Joy-Con (trái di chuyển / phải nhìn) và cơ chế ẩn nút ảo.
-3. Gửi lại toàn bộ file log trong `sdmc:/switch/miside_nx/logs/` sau khi test để đánh giá tiếp FPS và kiểm tra log `[clocks]` / `[smaa]`.
+## Bước tiếp theo (Next Step — Test #18 / `v1.0.1` trên Switch thật)
+1. Copy đè [miside_nx.nro](file:///g:/!Project/!port/misede/miside_nx/miside_nx.nro) mới vào `sdmc:/switch/miside_nx/miside_nx.nro`.
+2. Kiểm tra lại cả 3 lỗi người dùng báo cáo:
+   - Mở/tắt game liên tiếp nhiều lần để xác nhận hết kẹt màn hình đen khi khởi động.
+   - Chơi qua `Scene 4 - StartSecret` → `Scene 5 - StartHorror` → `Scene 6 - BasementFirst` và các cảnh sau để kiểm tra độ ổn định OOM / GPU arena.
+   - Nếu vẫn gặp lỗi tương tác 2 lần bị đơ ở đồ vật cụ thể, ghi lại tên cảnh + vật thể + cách thao tác (nhấn `A` hay chạm màn hình) kèm `miside_nx\logs\` để tìm & vá thẳng script IL2CPP tương ứng.
 
 ---
 

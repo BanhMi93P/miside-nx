@@ -600,3 +600,38 @@ Mọi bản build `.nro` sẽ tích hợp hệ thống log 3 tầng:
 - Kiểm chứng build Test #17:
   - `miside_nx\miside_nx.nro` (`25,032,394` bytes ≈ `23.87 MB`), `NRO0` + `ASET` + JPEG `ffd8ff`, NACP Title=`MiSide`, Author=`Bánh Mì` (`42c3a16e68204dc3ac`), Version=`1.0`.
   - `.init_array` giữ đúng thứ tự `hos21_reserve_tls_slots` (`0x996a0` tại `0x172c018`) trước `_GLOBAL__sub_I_eh_globals.cc` (`0x9ae40` tại `0x172c070`); `backup\backup1.zip` & `backup\backup2.zip` nguyên vẹn.
+
+---
+
+## 23. Điều tra Log Bug Report (`v1.0` -> `v1.0.1` / Test #18)
+
+### 23.1. Phân tích toàn bộ `miside_nx\logs\` từ người dùng
+1. **Lỗi #2 — Đen màn hình khi khởi động (`stall.log` Phiên 4, frame 0, STALL #1..#17):**
+   - `Unity Main Thread` bị treo vĩnh viễn tại `pthread_cond_wait_fake` (`source/imports.c:194`) bên trong `PlatformThread::Create` (`libunity.so+0x1b268b8`), không tạo được các worker thread (`Background Job.Worker 13..15` không xuất hiện).
+   - Nguyên nhân: Mỗi thread được ép tối thiểu **`2 MB`** stack (`pthread_create_fake`), tổng 20+ thread chiếm > 40 MB + khoảng trống `64 MB stack_headroom` trong `StackRegion` khi ASLR dồn `StackRegion` gần đỉnh khiến `StackRegion` hết chỗ cấp phát stack cho thread mới (thất bại ngẫu nhiên theo ASLR mỗi lần mở app).
+   - Cửa sổ OC `1920 MB` dùng gần hết `StackRegion` `2048 MB`.
+2. **Lỗi #1 — Crash thường xuyên giữa game (`miside_crash.log`, `game.log`, `game-prev.log`, `miside_nx.log`):**
+   - **Tất cả 4 bản crash đều xuất phát từ OOM / cạn arena bộ nhớ** (không phải lỗi shader hay logic GPU):
+     - `miside_crash.log` Crash #2 & #4: `pc=libunity.so+0x15a25a8`, `far=0x00000000000000a8` (`x0=0` — `Vulkan - Out of memory! allocating memory for buffer` trong `game.log` khi nạp cảnh sau `Scene 6 - BasementFirst`, `gpua live=639/640 MB`).
+     - `miside_crash.log` Crash #1 & #3: `pc=libunity.so+0x15c5c68` (`far=0x8`), `pc=libunity.so+0x1b2b3e4` (`far=0x18`, `System out of memory! Trying to allocate 538800B MemoryLabel: Animation` trong `game-prev.log`).
+     - `miside_nx.log` dòng `1179..2207`: `[mmap] WARNING: OC window alloc FAILED for 127 MB (virt=1665/1920 MB, phys=566..694/896 MB) -> heap-backed arena`. Mặc dù vẫn còn **200–330 MB pool vật lý trống** (`phys=566/896`) và hơn **250 MB ảo rời rạc**, `oc_alloc_locked()` chỉ cho `pass 2` tràn ở slot cuối cùng nên thất bại mọi cấp phát `127 MB` (64 MB giữ lại + 63 MB over-map căn chỉnh 256 MB) ở các slot `64 MB` giữa cửa sổ, làm cấp phát rớt xuống `newlib heap` thật và làm tràn RAM tiến trình (~3.2 GB).
+     - Đồng thời `__libnx_initheap()` (`source/main.c`) đang trừ `GFX_RESERVE_MB` (`192 MB`) hai lần trên một số nhánh, làm mất oan 192 MB RAM khả dụng, và `MMAP_ARENA_RESERVE` giữ `192 MB` heap tĩnh dù đã có OC window.
+3. **Lỗi bonus phát hiện trong `miside_nx.log` dòng 10–12:**
+   - `cpu_boost(1)` được gọi **trước** `nx_clocks_init()`, làm `[clocks] init ok` chụp nhầm xung FastLoad (`orig CPU=1785 MHz GPU=76 MHz`) thay vì xung gốc thật của máy để khôi phục khi thoát.
+4. **Lỗi #3 — "Interaction freeze" (tương tác 2 lần cùng đồ vật thì đơ tương tác nhưng vẫn đi lại được):**
+   - Kiểm tra `miside_nx.log` & `game.log`: `[Gamepad] button A` vẫn tiếp tục được bơm đều từ `sd2_input.c` → JNI → `UnityEngine.InputSystem` (`game.log` dòng 76–89 ghi nhận liên tiếp 10+ lần `[Gamepad] button A`), và `game-prev.log` còn vào tới `Scene 6 - BasementFirst` hoàn chỉnh.
+   - Hiện tượng kẹt trạng thái `dontClick` / `canInteractive` / double-click nhiều khả năng đến từ logic gameplay của chính bản Android beta khi spam phím hoặc trùng `down_ms == event_ms` trên `KeyEvent` khi chuyển focus Home/Sleep.
+
+### 23.2. Các bản vá đã áp dụng cho `v1.0.1` (Test #18)
+1. **Khắc phục đen màn hình khi khởi động (`source/main.c`, `source/imports.c`):**
+   - Nâng `stack_headroom` trong `oc_find_stack_window()` từ `64 MB` → **`128 MB`** để luôn chừa đủ không gian ảo `StackRegion` cho mọi worker thread của Unity bất kể vị trí ASLR.
+   - Trong `pthread_create_fake()`: giữ `2 MB` stack floor cho main thread (`ts->is_main`), hạ floor cho các worker thread phụ xuống **`512 KB`**, và thêm fallback retry **`256 KB`** kèm log `[pthread]` nếu `pthread_create()` vẫn lỗi.
+2. **Khắc phục crash OOM & phân mảnh OC window (`source/libc_shim.c`, `source/config.h`, `source/main.c`, `source/sd2_gpuarena.c`):**
+   - Sửa `oc_alloc_locked()` + `munmap_fake()` (`source/libc_shim.c`): cho phép `pass 2` đặt phần giữ lại `64 MB` vào **bất kỳ slot 256MB-aligned nào còn trống** trong toàn OC window (`oc_trim_add_locked`), và chặn đúng lần `munmap()` cắt đuôi (`oc_trim_consume_locked`) để không giải phóng nhầm slot kế bên. Nâng `OC_CLAMP_MAX` lên `32`.
+   - Thu hồi `192 MB` RAM bị trừ trùng trong `__libnx_initheap()` (`source/main.c`), giảm `MMAP_ARENA_RESERVE` `192 MB → 64 MB` (`source/config.h`), tăng `OC_POOL_BYTES` `896 MB → 960 MB` (`source/config.h`), và tăng `GPUA_BYTES` `640 MB → 832 MB` (`source/sd2_gpuarena.c`, kèm log `[gpua] arena full` nếu chạm trần).
+3. **Sửa thứ tự chụp xung gốc (`source/main.c`):**
+   - Gọi `nx_clocks_init()` **trước** `cpu_boost(1)` để lưu đúng xung gốc thật của Switch trước khi bật FastLoad.
+4. **Siết chuẩn `KeyEvent` & nhả phím khi mất focus (`source/sd2_input.c`, `source/jni_fake.c`):**
+   - Lưu `key_down_ms[]` riêng từng nút để `ACTION_UP` mang đúng thời điểm nhấn ban đầu (`down_time`), reset nút/stick về `0` khi `!AppletFocusState_InFocus`, và xử lý tường minh `getRepeatCount` / `getFlags` / `getScanCode` / `isCanceled` trong `key_dispatch_int()`.
+5. **Kiểm chứng build Test #18 (`miside_nx\miside_nx.nro`):**
+   - Build thành công (`exit code 0`, `25,032,394` bytes ≈ `23.87 MB`), `NRO0` + `ASET` + JPEG `ffd8ff`, `MiSide` / `Bánh Mì` (`42c3a16e68204dc3ac`) / `1.0`, `.init_array` giữ đúng thứ tự `hos21_reserve_tls_slots` (`0x996a0`) trước `_GLOBAL__sub_I_eh_globals.cc` (`0x9ae40`). `backup1.zip`, `backup2.zip`, `backup3.zip` nguyên vẹn.

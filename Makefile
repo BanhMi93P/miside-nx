@@ -14,7 +14,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 TARGET      := miside_nx
 APP_TITLE   := MiSide
 APP_AUTHOR  := Bánh Mì
-APP_VERSION := 1.0
+APP_VERSION := 1.0.1
 APP_ICON    := $(TOPDIR)/temp/icon.jpg
 export APP_TITLE APP_AUTHOR APP_VERSION APP_ICON
 BUILD    := temp/build

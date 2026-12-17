@@ -79,11 +79,11 @@
 
 /* Heap-backed spill cap. Was 1792 MB (clamped to 832 MB at runtime), which spent
  * real RAM on untouched reservations. Small on purpose now. */
-#define MMAP_ARENA_RESERVE  ((size_t)192 * 1024 * 1024)
+#define MMAP_ARENA_RESERVE  ((size_t) 64 * 1024 * 1024)
 
 /* Stack-region overcommit arena (libc_shim.c). */
 #define OC_WINDOW_BYTES     ((size_t)2048 * 1024 * 1024)  /* was 1536; virtual only */
-#define OC_POOL_BYTES       ((size_t) 896 * 1024 * 1024)  /* physical commit pool with svcUnmapMemory reclaim */
+#define OC_POOL_BYTES       ((size_t) 960 * 1024 * 1024)  /* physical commit pool with svcUnmapMemory reclaim */
 #define MMAP_VIRT_RESERVE   ((size_t)6144 * 1024 * 1024)
 #define OVERCOMMIT_HEAP_MB  608u
 

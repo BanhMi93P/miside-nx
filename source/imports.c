@@ -268,10 +268,11 @@ int pthread_create_fake(pthread_t *thread, const void *bionic_attr, void *entry,
     const OurAttr *o = bionic_attr;
     if (o->magic == ATTR_MAGIC) stack = o->stacksize;
   }
-  if (stack < (2u << 20)) stack = 2u << 20; // 2 MB floor for the heavy engine threads
+  size_t stack_floor = ts->is_main ? (2u << 20) : (512u << 10);
+  if (stack < stack_floor) stack = stack_floor;
   /* Allocate the thread stack OURSELVES, through __real_memalign.
    *
-   * Letting newlib allocate it internally routes a 2 MB page-aligned request
+   * Letting newlib allocate it internally routes a page-aligned request
    * through __wrap_memalign and into the GPU arena (sd2_gpuarena.c). libnx
    * needs a genuine stack allocation, so the new thread never came up and
    * PlatformThread::Create waited on its "ready" condvar forever -- observed as
@@ -291,10 +292,30 @@ int pthread_create_fake(pthread_t *thread, const void *bionic_attr, void *entry,
   } else {
     pthread_attr_setstacksize(&attr, stack);
   }
-  const int r = pthread_create(thread, &attr, thread_trampoline, ts);
+  int r = pthread_create(thread, &attr, thread_trampoline, ts);
   pthread_attr_destroy(&attr);
-  if (r != 0 && stk) __real_free(stk);
-  if (r != 0) { free(ts); return r; }
+  if (r != 0) {
+    if (stk) __real_free(stk);
+    debugPrintf("[pthread] WARNING: pthread_create failed (r=%d stack=%zu KB) -- retrying with 256 KB stack\n",
+                r, stack >> 10);
+    size_t retry_stack = 256u << 10;
+    pthread_attr_t rattr; pthread_attr_init(&rattr);
+    stk = __real_memalign(0x1000, retry_stack);
+    if (stk) {
+      memset((uint8_t *)stk + retry_stack - 0x2000, 0, 0x2000);
+      pthread_attr_setstack(&rattr, stk, retry_stack);
+    } else {
+      pthread_attr_setstacksize(&rattr, retry_stack);
+    }
+    r = pthread_create(thread, &rattr, thread_trampoline, ts);
+    pthread_attr_destroy(&rattr);
+    if (r != 0) {
+      if (stk) __real_free(stk);
+      debugPrintf("[pthread] ERROR: pthread_create retry failed (r=%d)\n", r);
+      free(ts);
+      return r;
+    }
+  }
   return 0;
 }
 int pthread_join_fake(pthread_t thread, void **retval) {

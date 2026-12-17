@@ -53,7 +53,7 @@ extern void  __real_free(void *p);
  * its buffers are ~3.5 MB rather than PvZ's ~8 MB, and it needs far less than
  * PvZ's 1152 MB -- but the arena costs only address space it would otherwise
  * have fragmented, so start generous. */
-#define GPUA_BYTES ((size_t)640 * 1024 * 1024)
+#define GPUA_BYTES ((size_t)832 * 1024 * 1024)
 #define GPUA_FLOOR ((size_t)96 * 1024 * 1024)
 /* Below this, newlib is fine: small allocations do not cause the large-run
  * fragmentation this arena exists to prevent. */
@@ -203,8 +203,17 @@ unsigned cp_gpua_live_mb(void) {
 void *__wrap_memalign(size_t align, size_t size) {
   void *p = NULL;
   if (gpua_enabled && align >= GPUA_PAGE &&
-      size >= GPUA_MIN && size <= GPUA_MAX)
+      size >= GPUA_MIN && size <= GPUA_MAX) {
     p = gpua_alloc(size);
+    if (!p && gpua_state == 1) {
+      static unsigned nfull;
+      if (nfull < 5) {
+        nfull++;
+        debugPrintf("[gpua] arena full for %u KB (live=%u MB peak=%u MB) -> newlib fallback\n",
+                    (unsigned)(size >> 10), cp_gpua_live_mb(), cp_gpua_peak_mb());
+      }
+    }
+  }
   if (!p)
     p = __real_memalign(align ? align : 8, size);
   /* A failed page-aligned allocation IS the bug this file exists to prevent, so
